@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FAZI AI CLIPPER</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141d33;--line:#263653;--accent:#54e0b5;--muted:#9aabc5}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 20% 0%,#18294a,var(--bg) 55%);font:15px system-ui;color:#f4f7ff}
+main{max-width:1050px;margin:auto;padding:32px 18px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{font-weight:900;letter-spacing:1px;font-size:24px}.logo span{color:var(--accent)}.tag{color:var(--muted)}
+.layout{display:grid;grid-template-columns:1.15fr .85fr;gap:18px;margin-top:24px}
+.panel{background:#141d33eF;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 15px 40px #0004}
+h2{font-size:17px;margin:0 0 15px}.drop{border:1px dashed #58708f;border-radius:14px;padding:24px;text-align:center;background:#0e172a}
+input[type=file]{max-width:100%;margin-top:12px}video{width:100%;max-height:390px;background:#05070c;border-radius:12px;margin-top:16px}
+label{display:block;color:var(--muted);font-size:13px;margin:14px 0 6px}input[type=number],select{width:100%;padding:11px;background:#0c1425;border:1px solid var(--line);border-radius:9px;color:white}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.preview-wrap{display:flex;justify-content:center;background:#080d18;border-radius:14px;padding:14px}
+canvas{width:min(100%,270px);aspect-ratio:9/16;object-fit:contain;background:#03060b;border-radius:10px}
+button{border:0;border-radius:10px;padding:12px 16px;font-weight:750;cursor:pointer;background:var(--accent);color:#06231b}
+button:disabled{opacity:.4;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.secondary{background:#263653;color:white}
+#status{color:var(--muted);min-height:22px;margin-top:12px;font-size:13px}.note{color:var(--muted);font-size:12px;line-height:1.5;margin-top:16px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}main{padding:22px 12px}}
+</style></head>
+<body><main>
+<header><div class="logo">FAZI <span>AI</span> CLIPPER</div><div class="tag">Gaming clips · Shorts · Reels</div></header>
+<div class="layout">
+<section class="panel"><h2>1. Add your video</h2>
+<div class="drop">Choose a video file from your device<br><input id="file" type="file" accept="video/*"></div>
+<video id="source" controls playsinline></video>
+<div class="row"><div><label for="start">Clip start (seconds)</label><input id="start" type="number" min="0" step=".1" value="0"></div><div><label for="duration">Clip length (seconds)</label><input id="duration" type="number" min="1" max="60" step="1" value="30"></div></div>
+<div class="actions"><button id="preview" class="secondary" disabled>Preview clip</button><button id="export" disabled>Export MP4/WebM</button></div>
+<div id="status">Select a video to begin.</div>
+<p class="note">Use videos you own or have permission to edit. Export availability depends on browser codec support. This first version exports a vertical 9:16 crop; automatic AI highlight detection is not included yet.</p>
+</section>
+<section class="panel"><h2>2. Vertical Shorts preview</h2><div class="preview-wrap"><canvas id="canvas" width="360" height="640"></canvas></div>
+<label for="fit">Video framing</label><select id="fit"><option value="cover">Fill vertical frame (crop sides)</option><option value="contain">Fit whole video (may show bars)</option></select>
+<p class="note">The preview shows the center crop. Choose “Fit whole video” to keep the full frame visible.</p></section>
+</div></main>
+<script>
+const file=document.getElementById('file'),video=document.getElementById('source'),canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d'),start=document.getElementById('start'),duration=document.getElementById('duration'),preview=document.getElementById('preview'),exportBtn=document.getElementById('export'),status=document.getElementById('status'),fit=document.getElementById('fit');
+let url=null,raf=null;
+function draw(){if(!video.videoWidth)return;const cw=canvas.width,ch=canvas.height,vw=video.videoWidth,vh=video.videoHeight;ctx.fillStyle='#03060b';ctx.fillRect(0,0,cw,ch);let scale=fit.value==='cover'?Math.max(cw/vw,ch/vh):Math.min(cw/vw,ch/vh);let w=vw*scale,h=vh*scale;ctx.drawImage(video,(cw-w)/2,(ch-h)/2,w,h)}
+file.addEventListener('change',()=>{if(!file.files[0])return;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(file.files[0]);video.src=url;video.onloadedmetadata=()=>{start.max=Math.max(0,video.duration-1);duration.max=Math.min(60,Math.floor(video.duration)||60);preview.disabled=false;exportBtn.disabled=false;draw();status.textContent='Video ready. Set start and length, then preview or export.'}});
+video.addEventListener('seeked',draw);video.addEventListener('timeupdate',()=>{if(!video.paused)draw()});fit.addEventListener('change',draw);
+preview.addEventListener('click',async()=>{const s=Math.max(0,Number(start.value)||0);video.currentTime=s;await video.play();const stop=s+Math.max(1,Number(duration.value)||1);const check=()=>{draw();if(video.currentTime>=stop||video.ended){video.pause();cancelAnimationFrame(raf)}else raf=requestAnimationFrame(check)};check()});
+exportBtn.addEventListener('click',async()=>{if(!video.src)return;const s=Math.max(0,Number(start.value)||0),len=Math.max(1,Math.min(60,Number(duration.value)||30));if(s>=video.duration){status.textContent='Start time is beyond the video length.';return}const actual=Math.min(len,video.duration-s);video.pause();video.currentTime=s;await new Promise(resolve=>video.addEventListener('seeked',resolve,{once:true}));draw();const stream=canvas.captureStream(30);let mime='video/webm';if(MediaRecorder.isTypeSupported('video/mp4'))mime='video/mp4';else if(MediaRecorder.isTypeSupported('video/webm;codecs=vp9'))mime='video/webm;codecs=vp9';const recorder=new MediaRecorder(stream,{mimeType:mime});const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>{const blob=new Blob(chunks,{type:recorder.mimeType});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='fazi-short.'+(mime.includes('mp4')?'mp4':'webm');a.click();status.textContent='Export finished. Saved as '+a.download};recorder.start();status.textContent='Exporting clip… keep this tab open.';await video.play();const began=performance.now();function frame(){draw();if(video.currentTime>=s+actual||video.ended){video.pause();recorder.stop();stream.getTracks().forEach(t=>t.stop());return}requestAnimationFrame(frame)}frame();});
+</script></body></html>
